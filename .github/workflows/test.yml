@@ -22,5 +22,20 @@ jobs:
           done
           docker compose logs doctor
           exit 1
+      - name: Test standalone agent receiver
+        run: |
+          export AGENT_KEYS="CI=$(python3 -c 'import hashlib; print(hashlib.sha256(b"a"*64).hexdigest())')"
+          docker compose up -d --force-recreate
+          for attempt in {1..20}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:8788/v1/metrics \
+                -H "Authorization: Bearer $(printf 'a%.0s' {1..64})" \
+                -H 'Content-Type: application/json' -d '{"cpu":23,"ram":42,"disk":59}'; then
+              curl -fsS http://127.0.0.1:8787/status | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['standalone'] and d['agents'][0]['cpu']==23"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker compose logs doctor
+          exit 1
       - if: always()
         run: docker compose down

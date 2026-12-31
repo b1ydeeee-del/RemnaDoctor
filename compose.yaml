@@ -1,8 +1,10 @@
 services:
   doctor:
     build: .
-    ports: ["127.0.0.1:8787:8787"]
+    ports: ["127.0.0.1:8787:8787", "127.0.0.1:8788:8788"]
     environment:
+      AGENT_KEYS: "${AGENT_KEYS:-}"
+      AGENT_TIMEOUT: "${AGENT_TIMEOUT:-120}"
       PANEL_URL: "${PANEL_URL:-}"
       PANEL_TOKEN: "${PANEL_TOKEN:-}"
       INTERVAL: "${INTERVAL:-60}"

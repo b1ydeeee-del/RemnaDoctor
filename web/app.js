@@ -62,7 +62,7 @@ function chart(history){
 function render(d){
  data=d;
  $('content').hidden=false;
- $('mode').textContent=d.demo?'Демо':'Панель';
+ $('mode').textContent=d.demo?'Демо':d.standalone?'Агенты':'Панель';
  $('cards').replaceChildren();
  const count=s=>d.nodes?.filter(n=>n.state===s).length||0;
  const err=d.error, failed=count('bad'), active=(d.nodes||[]).length-count('off');
@@ -70,7 +70,8 @@ function render(d){
  card('DNS панели',d.dns?'В норме':err==='dns'?'Ошибка':'—',d.dns?'Имя разрешено':'Нет результата',d.dns?'ok':err==='dns'?'bad':'off');
  card('Сертификат TLS',d.tls!=null?d.tls+' дн.':err==='tls'?'Ошибка':'—',d.tls!=null?'До истечения срока':'Нет результата',d.tls!=null?(d.tls<14?'wait':'ok'):err==='tls'?'bad':'off');
  card('Ноды в сети',d.nodes?count('ok')+' / '+active:'—',d.nodes?'Без связи: '+failed+' · Выкл.: '+count('off'):'Нет данных',failed?'bad':count('wait')?'wait':active?'ok':'off');
- table();chart(d.history);details(d);
+ $('content').classList.toggle('standalone',!!d.standalone);
+ table();chart(d.history);details(d);fleet(d);
  $('ms').textContent=d.ms==null?'—':d.ms+' мс';
  $('logs').replaceChildren();
  const hits=Object.entries(d.logs||{}).filter(([,v])=>v);
@@ -85,13 +86,13 @@ function render(d){
  if(d.telegram==='failed')tips.push('Telegram не подтвердил доставку. Проверьте подключение, токен и доступ бота к чату.');
  if(d.telegram==='config')tips.push('Для уведомлений нужны TG_BOT_TOKEN и TG_CHAT_ID.');
  if(err)tips.push(problems[err]);
- else if(d.api!==200)tips.push([401,403].includes(d.api)?'Проверьте токен API и разрешения на чтение нод.':d.api===429?'Увеличьте INTERVAL в .env.':'Проверьте адрес панели и маршрут /api/nodes. Перенаправления отключены.');
+ else if(!d.standalone&&d.api!==200)tips.push([401,403].includes(d.api)?'Проверьте токен API и разрешения на чтение нод.':d.api===429?'Увеличьте INTERVAL в .env.':'Проверьте адрес панели и маршрут /api/nodes. Перенаправления отключены.');
  if(d.tls!=null&&d.tls<14)tips.push('Сертификат скоро истечёт. Проверьте автоматическое продление.');
  for(const n of d.nodes||[])if(n.state==='bad')tips.push(n.name+(n.hint?' · '+n.hint:'')+' — панель потеряла связь. Проверьте состояние контейнера ноды и его журнал, затем доступность ноды из сети панели.');
  if(count('wait'))tips.push('Дождитесь следующей проверки. Если подключение затянулось, проверьте журнал панели.');
  if(d.logs===false)tips.push('Проверьте LOG_FILE, подключение тома и права чтения.');
  if(hits.length)tips.push('Сверьте время ошибок в журнале со временем сбоя. Совпадения могут относиться к прошлым событиям.');
- if(!tips.length)tips.push(active?'Проверки прошли без замечаний.':'Нет активных нод для оценки.');
+ if(!tips.length)tips.push(d.standalone?'Контроль VPS включён. Статус каждого агента показан выше.':active?'Проверки прошли без замечаний.':'Нет активных нод для оценки.');
  $('tips').replaceChildren(...tips.map(s=>el('p',s)));
 }
 async function refresh(run=false){
@@ -101,6 +102,7 @@ async function refresh(run=false){
   if(!r.ok)throw Error();
   const d=await r.json();
   if(d.time&&d.time!==data?.time)render(d);
+  else if(d.time&&d.serverTime)fleet(d);
   $('alert').hidden=true;
   $('save').disabled=!data;
   $('run').disabled=d.busy||!d.time||Date.now()/1000-d.time<5;
@@ -114,7 +116,7 @@ async function refresh(run=false){
 $('run').onclick=()=>{$('run').disabled=true;refresh(true);};
 $('filter').onchange=table;
 $('save').onclick=()=>{
- const {events,nodes,resources,telegram,...summary}=data;
+ const {events,nodes,resources,telegram,agents,serverTime,...summary}=data;
  const report={...summary,nodes:nodes?.map(({state,users,version},i)=>({state,users,version,name:'node-'+(i+1)}))??null};
  const a=el('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
@@ -171,3 +173,30 @@ function details(d){
  resources.append(el('p','Telegram · '+tg[d.telegram]));
 }
 $('scope').onchange=journal;
+
+function fleet(d){
+ const hosts=$('hosts'),agents=d.agents||[];
+ $('fleet').hidden=!agents.length;
+ if(!agents.length)return;
+ $('coverage').textContent=agents.filter(a=>a.state==='ok').length+' из '+agents.length+' передают данные';
+ hosts.replaceChildren();
+ for(const a of agents){
+  const row=el('div',null,'host'),header=el('div'),metrics=el('div',null,'metrics');
+  const matches=(d.nodes||[]).filter(n=>n.name===a.name);
+  const state=matches.length===1?matches[0].state:null;
+  const last=a.seen?'Обновлено '+duration(Math.max(0,(d.serverTime||d.time)-a.seen))+' назад':'Данных ещё нет';
+  const status={ok:'На связи',bad:'Нет данных',wait:'Ожидание'};
+  header.append(el('b',a.name),el('small',last));
+  row.append(header,el('span',status[a.state],'tag '+a.state));
+  for(const [k,label] of Object.entries({cpu:'CPU',ram:'ОЗУ',disk:'Диск'})){
+   const v=a.state==='ok'?a[k]:null,box=el('div');
+   box.append(el('small',label),el('b',v==null?'—':v+'%',v>=90?'bad':''));
+   metrics.append(box);
+  }
+  let note=d.standalone?'Автономный режим':!d.nodes?'Панель недоступна':state?'Нода · '+labels[state]:'Нет однозначного совпадения имени';
+  if(a.state==='ok'&&state==='bad')note='Агент отвечает. Проверьте службу ноды и её связь с панелью.';
+  if(a.state==='bad')note=state==='ok'?'Нода в сети. Проверьте агент и доставку метрик.':'Проверьте агент и сеть. Состояние VPS неизвестно.';
+  row.append(metrics,el('p',note));
+  hosts.append(row);
+ }
+}

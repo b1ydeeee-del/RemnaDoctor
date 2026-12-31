@@ -1,10 +1,12 @@
-# RemnaDoctor 0.2.0
+# RemnaDoctor 0.3.0
 
 [Русский](README.md) · Independent read-only diagnostics for Remnawave. The dashboard is in Russian. Python 3.11+ standard library only.
 
+[Linux VPS agents and standalone monitoring](AGENTS.en.md)
+
 ## Run
 
-Extract the archive. Run start.cmd on Windows or `python3 doctor.py` on Linux/macOS. Visit http://127.0.0.1:8787. Stop with Ctrl+C. Both connection settings blank enable synthetic demo data.
+Extract the archive. Run start.cmd on Windows or `python3 doctor.py` on Linux/macOS. Visit http://127.0.0.1:8787. Stop with Ctrl+C. Blank panel settings and empty AGENT_KEYS enable synthetic demo data.
 
 Alternatively run `docker compose up -d --build` with Compose v2. Stop with `docker compose down`. On a VPS, use `ssh -N -L 8787:127.0.0.1:8787 user@server` from your computer and visit the same local URL. Keep the port private. The UI has no password and assumes trusted local users.
 

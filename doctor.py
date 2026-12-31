@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from receiver import Registry, serve
 from tracking import Tracker, demo_details, metadata
 
 ROOT = Path(__file__).resolve().parent
@@ -93,6 +94,9 @@ def inspect(cfg):
     url = cfg.get('PANEL_URL', '').rstrip('/')
     token = cfg.get('PANEL_TOKEN', '')
     if not url and not token:
+        if cfg.get('AGENT_KEYS'):
+            return dict(demo=False, standalone=True, dns=None, tls=None, api=None,
+                        ms=None, nodes=None, logs=logs(cfg.get('LOG_FILE')))
         return demo()
     out = dict(demo=False, dns=None, tls=None, api=None, ms=None,
                nodes=None, logs=logs(cfg.get('LOG_FILE')))
@@ -145,12 +149,13 @@ def inspect(cfg):
 class Monitor:
     def __init__(self, cfg):
         self.cfg = cfg
+        self.registry = Registry(cfg)
         self.period = max(30, int(cfg.get('INTERVAL', 60)))
         self.history = deque(maxlen=60)
         self.lock = threading.Lock()
         self.snapshot = {}
         self.trigger = threading.Event()
-        self.tracker = Tracker(cfg, ROOT / 'data') if cfg.get('PANEL_URL') or cfg.get('PANEL_TOKEN') else None
+        self.tracker = Tracker(cfg, ROOT / 'data') if (cfg.get('PANEL_URL') or cfg.get('PANEL_TOKEN') or self.registry.keys) else None
 
     def check(self):
         result = inspect(self.cfg)
@@ -158,6 +163,7 @@ class Monitor:
         if result['demo']:
             demo_details(result, now)
         else:
+            result['agents'] = self.registry.snapshot(now)
             self.tracker.apply(result, self.cfg, now)
         if result['demo'] and not self.history:
             self.history.extend([now - i*self.period, v] for i, v in
@@ -196,8 +202,11 @@ class Handler(BaseHTTPRequestHandler):
                 monitor.trigger.set()
             body, kind = b'{}', 'application/json'
         elif self.path == '/status':
-            body = json.dumps(dict(monitor.snapshot, busy=monitor.lock.locked()
-                                   or monitor.trigger.is_set())).encode()
+            view = dict(monitor.snapshot, busy=monitor.lock.locked() or monitor.trigger.is_set())
+            if monitor.registry.keys:
+                view['agents'] = monitor.registry.snapshot(int(time.time()))
+                view['serverTime'] = int(time.time())
+            body = json.dumps(view).encode()
             kind = 'application/json'
         elif self.path in ('/', '/app.js', '/style.css'):
             name = self.path[1:] or 'index.html'
@@ -217,6 +226,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     server = ThreadingHTTPServer((os.getenv('DOCTOR_BIND', '127.0.0.1'), 8787), Handler)
     server.monitor = Monitor(config())
+    serve(server.monitor.registry, os.getenv('DOCTOR_BIND', '127.0.0.1'))
     threading.Thread(target=server.monitor.run, daemon=True).start()
     print('RemnaDoctor - http://127.0.0.1:8787', flush=True)
     server.serve_forever()

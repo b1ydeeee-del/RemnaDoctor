@@ -139,7 +139,17 @@ class Tracker:
                 messages.append(f"{name} — {label.lower()} через {max(0, now-event['start'])} с")
 
         nodes = result['nodes']
-        if nodes is None:
+        agent_keys = set()
+        for agent in result.get('agents', []):
+            key = 'agent-' + digest(agent['name'])
+            agent_keys.add(key)
+            observe(key, 'Агент · ' + agent['name'], agent['state'], 'Нет свежих метрик')
+        for key in list(self.active):
+            if key.startswith('agent-') and key not in agent_keys:
+                observe(key, self.active[key]['name'], 'removed', '')
+        if result.get('standalone'):
+            pass
+        elif nodes is None:
             code = result.get('error') or f"HTTP {result.get('api')}"
             observe('panel', 'API панели', 'bad', f'Ошибка проверки · {code}')
         else:
@@ -175,8 +185,13 @@ class Tracker:
 
 
 def demo_details(result, now):
+    result['agents'] = [
+        dict(name='Frankfurt 01', state='ok', cpu=34, ram=53, disk=65, seen=now-7),
+        dict(name='Amsterdam 02', state='ok', cpu=12, ram=71, disk=41, seen=now-13),
+        dict(name='Warsaw 04', state='bad', cpu=39, ram=58, disk=26, seen=now-243)]
     result.update(resources=dict(cpu=28, ram=57, disk=43), storage=None, telegram='off',
-                  events=[dict(name='Amsterdam 02', start=now-960, end=None, reason='Тайм-аут'),
+                  events=[dict(name='Агент · Warsaw 04', start=now-123, end=None, reason='Нет свежих метрик'),
+                          dict(name='Amsterdam 02', start=now-960, end=None, reason='Тайм-аут'),
                           dict(name='Amsterdam 02', start=now-1200, end=now-1200,
                                reason='Изменено · порт', change=True),
                           dict(name='Warsaw 04', start=now-7800, end=now-7500,
