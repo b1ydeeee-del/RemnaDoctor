@@ -1,0 +1,15 @@
+services:
+  doctor:
+    build: .
+    ports: ["127.0.0.1:8787:8787"]
+    environment:
+      PANEL_URL: "${PANEL_URL:-}"
+      PANEL_TOKEN: "${PANEL_TOKEN:-}"
+      INTERVAL: "${INTERVAL:-60}"
+      LOG_FILE: "${LOG_FILE:-}"
+    # volumes:
+    #   - /absolute/path/panel.log:/logs/panel.log:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

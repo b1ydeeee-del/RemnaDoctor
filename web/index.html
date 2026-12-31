@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RemnaDoctor · Диагностика</title>
+<link rel="stylesheet" href="/style.css">
+<header><div class="wrap bar">
+<strong><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#24dfb1"/><path d="M5 19h7l4-10 5 18 3-8h7" fill="none" stroke="#092835" stroke-width="2.7" stroke-linejoin="round"/></svg>RemnaDoctor</strong>
+<span id="mode">Загрузка</span><button id="save" disabled>↓　Отчёт JSON</button>
+</div></header>
+<main class="wrap">
+<div class="bar top"><div><h1>Диагностика</h1><div id="stamp" role="status">Получаем данные…</div></div><button id="run" disabled>↻　Проверить</button></div>
+<div id="alert" role="alert" hidden></div>
+<div id="content" hidden>
+<section id="cards"></section>
+<div class="grid">
+<article><div class="bar"><h2>Состояние нод</h2><select aria-label="Фильтр по статусу" id="filter"><option value="">Все статусы</option><option value="ok">В сети</option><option value="bad">Нет связи</option><option value="wait">Подключение</option><option value="off">Отключены</option></select></div>
+<table><thead><tr><th>Название</th><th>Статус</th><th>Версия</th><th>Онлайн</th></tr></thead><tbody id="rows"></tbody></table>
+<div id="empty"></div></article>
+<aside>
+<article><div class="bar"><h2>Время ответа API</h2><b id="ms"></b></div>
+<svg id="chart" viewBox="0 0 340 94" role="img" aria-label="Время ответа по последовательным проверкам"></svg>
+<div class="bar muted"><span id="from"></span><span id="to"></span></div></article>
+<article><h2>Анализ логов</h2><div id="logs"></div></article>
+</aside>
+</div>
+<article><h2>Что проверить</h2><div id="tips"></div></article>
+<footer>RemnaDoctor v0.1.0　·　Только чтение　·　Статусы нод по данным Remnawave</footer>
+</div></main><script src="/app.js"></script></html>
