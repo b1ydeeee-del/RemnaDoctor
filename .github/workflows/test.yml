@@ -12,6 +12,13 @@ jobs:
       - run: docker compose config -q
       - run: docker compose up --build -d
       - run: |
-          curl --retry 8 --retry-connrefused --fail http://127.0.0.1:8787/status | grep '"demo": true'
+          for attempt in {1..30}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:8787/status | grep -q '"demo": true'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker compose logs doctor
+          exit 1
       - if: always()
         run: docker compose down
