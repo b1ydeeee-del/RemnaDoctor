@@ -86,3 +86,37 @@ select{font-size:11px}
 .standalone #fleet+.grid,.standalone aside{grid-template-columns:1fr}
 @media(max-width:850px){.host{grid-template-columns:1fr 1fr}.host .tag{justify-self:end}}
 @media(max-width:520px){.host p{grid-column:1/-1}.metrics{grid-column:1/-1}#fleet{padding:15px}#fleet>.bar{flex-wrap:wrap;gap:5px}}
+nav,.pickers,#legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{margin-top:20px}
+nav button,nav select{font-size:13px;padding:8px 12px}
+#panels{margin-right:auto;max-width:100%}
+#setup{width:min(440px,93%);border:none;border-radius:20px;padding:25px;color:inherit;background:white}
+#setup::backdrop{background:#09152688}
+#setup label,#feedback,#target,#setup p{display:block;font-size:14px;margin:14px 0}
+#setup input,#setup select{display:block;width:100%;margin-top:5px;padding:11px;border:1px solid #97aabd;border-radius:8px;font:inherit;color:inherit;background:inherit}
+#setup option{color:#122338;background:white}
+#setup code{overflow-wrap:anywhere;user-select:all;font-size:14px}
+#apply{background:#077666;color:white;border:0;width:100%}
+#paircode{font-weight:bold;letter-spacing:1px}
+#load{margin-top:18px}
+#load>.bar{flex-wrap:wrap}
+#trend{display:block;width:100%;margin:12px auto;color:#75879d}
+#legend{margin-top:15px;font-weight:600;font-size:13px}
+#legend span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:#0aa68c}
+#legend .line1:before{background:#8381ed}
+#legend .line2:before{background:#d8902d}
+#note{margin-top:12px}
+#device{max-width:100%}
+.pickers{max-width:100%}
+.dark{color-scheme:dark}
+.dark body{background:#0b1522;color:#edf4fc}
+.dark article,.dark #setup,.dark nav button,.dark select,.dark #close,.dark th{background:#142538;border-color:#30465c;color:#edf4fc}
+.dark #stamp,.dark .muted,.dark footer,.dark #empty,.dark small,.dark #cards .bar,.dark #logs p,.dark #tips p,.dark .event p,.dark #traffic p,.dark #resources p,.dark .host p{color:#aec3d9}
+.dark td,.dark .event,.dark .host,.dark #resources p{border-color:#30465c}
+.dark .ok,.dark #ms{color:#50e2c1;--bg:#154b43}
+.dark .bad{color:#ff9999;--bg:#552233}
+.dark .wait{color:#ffd590;--bg:#583c21}
+.dark .off{color:#c1cde0;--bg:#34475a}
+.dark #chart path[fill]{fill:#14483e}
+.dark #chart path[stroke]{stroke:#334f67}
+@media(max-width:620px){nav{gap:6px}nav button,nav select{font-size:12px;padding:7px}#load{padding:14px}#load .muted{font-size:11px}#legend{font-size:11px}.pickers{gap:5px}#mode{max-width:73px;overflow:hidden}}

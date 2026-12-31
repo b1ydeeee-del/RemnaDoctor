@@ -10,7 +10,9 @@ jobs:
       - run: python3 -m unittest -v
       - run: node --check web/app.js
       - run: docker compose config -q
-      - run: docker compose up --build -d
+      - run: node --check web/controls.js && node --check web/locale.js
+      - run: sh install.sh
+      - run: docker compose exec -T doctor python hub.py | grep -Eq '^[A-Za-z0-9_-]{43}$'
       - name: Check writable history volume as service user
         run: docker compose exec -T doctor python -c "from tracking import Tracker; assert Tracker({}, '/app/data').save()"
       - run: |

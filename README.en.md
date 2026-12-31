@@ -1,16 +1,33 @@
-# RemnaDoctor 0.3.0
+# RemnaDoctor 0.4.0
 
-[Русский](README.md) · Independent read-only diagnostics for Remnawave. The dashboard is in Russian. Python 3.11+ standard library only.
+[Русский](README.md) · Independent read-only diagnostics for Remnawave. Russian and English dashboard with light and dark themes. Python 3.11+ standard library only.
 
 [Linux VPS agents and standalone monitoring](AGENTS.en.md)
 
+## One-command install
+
+For a fresh Linux installation with Git, Docker and Compose v2 run
+
+```sh
+git clone https://github.com/b1ydeeee-del/RemnaDoctor.git && cd RemnaDoctor && sh install.sh
+```
+
+Upgrade from 0.3.0 inside the existing folder using `git pull --ff-only && sh install.sh`. Back up and keep .env and the history volume. Existing settings and incident history load into the default profile.
+
+1. Open http://127.0.0.1:8787 (SSH tunnel below for a VPS). Select EN, then Settings. Get the admin key on the server with `docker compose exec doctor python hub.py`, or `python3 hub.py` without Docker. Only enter it in the local UI.
+2. Select Connect panel. Enter a unique name, HTTPS URL and API token without Bearer. Apply and verify HTTP status and nodes. Add up to 16 profiles. They run independently of the selected view. Telegram and polling interval are shared. LOG_FILE only applies to the default profile.
+3. Select a profile and create an agent code using the node name. [Pair the agent](AGENTS.en.md). Pairing in a default profile without a panel enables standalone mode.
+4. Resource history stores the last sample per five-minute slot for 30 days starting at upgrade. Weekly and 30-day charts show 30-minute and two-hour averages. The legend shows peaks of plotted values. Gaps indicate missing samples. Demo charts are synthetic.
+
+The admin key protects settings changes. Viewing stays local and unauthenticated. Never expose port 8787. Protect data/admin.key, data/monitor.sqlite3 and backups in the history volume. API tokens are stored unencrypted on disk. Removing a web profile stops checks, revokes agents and removes resource samples. The separate incident JSON remains on disk. Manage .env credentials via the file.
+
 ## Run
 
-Extract the archive. Run start.cmd on Windows or `python3 doctor.py` on Linux/macOS. Visit http://127.0.0.1:8787. Stop with Ctrl+C. Blank panel settings and empty AGENT_KEYS enable synthetic demo data.
+Extract the archive. Run start.cmd on Windows or `python3 doctor.py` on Linux/macOS. Visit http://127.0.0.1:8787. Stop with Ctrl+C. An unconfigured installation starts in demo mode.
 
 Alternatively run `docker compose up -d --build` with Compose v2. Stop with `docker compose down`. On a VPS, use `ssh -N -L 8787:127.0.0.1:8787 user@server` from your computer and visit the same local URL. Keep the port private. The UI has no password and assumes trusted local users.
 
-## Connect
+## Alternative .env setup
 
 Copy .env.example to .env, restrict file permissions and set the variables below. Use a separate token with the least privileges available to read nodes. Omit the Bearer prefix.
 

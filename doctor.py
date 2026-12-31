@@ -4,13 +4,16 @@ import json
 import os
 import re
 import socket
+import secrets
+import sqlite3
+from hub import Hub
 import ssl
 import threading
 import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 
 from receiver import Registry, serve
 from tracking import Tracker, demo_details, metadata
@@ -155,6 +158,8 @@ class Monitor:
         self.lock = threading.Lock()
         self.snapshot = {}
         self.trigger = threading.Event()
+        self.stop = threading.Event()
+        self.record = None
         self.tracker = Tracker(cfg, ROOT / 'data') if (cfg.get('PANEL_URL') or cfg.get('PANEL_TOKEN') or self.registry.keys) else None
 
     def check(self):
@@ -169,10 +174,12 @@ class Monitor:
             self.history.extend([now - i*self.period, v] for i, v in
                                 zip(range(59, 0, -1), ([75, 82, 71, 94, 88, 104, 79, 83]*8)[:59]))
         self.history.append([now, result['ms'] if result['api'] == 200 and not result.get('error') else None])
+        if self.record:
+            self.record(result, now)
         self.snapshot = dict(result, time=now, interval=self.period, history=list(self.history))
 
     def run(self):
-        while True:
+        while not self.stop.is_set():
             self.trigger.clear()
             with self.lock:
                 self.check()
@@ -194,24 +201,54 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         if self.headers.get('Sec-Fetch-Site') == 'cross-site':
             return self.send_error(403)
-        monitor = self.server.monitor
-        if post:
-            if self.path != '/check' or self.headers.get('X-Doctor') != '1':
+        hub = self.server.hub
+        url = urlsplit(self.path)
+        params = parse_qs(url.query)
+        pid = params.get('panel', ['default'])[0]
+        try:
+            monitor, names = hub.view(pid)
+        except KeyError:
+            return self.send_error(404)
+        if post and url.path == '/settings':
+            header = self.headers.get('Authorization', '')
+            if (self.headers.get('X-Doctor') != '1' or not header.isascii()
+                    or not secrets.compare_digest(header, 'Bearer ' + hub.secret)):
+                return self.send_error(403)
+            try:
+                size = int(self.headers.get('Content-Length', 0))
+                if not 0 < size <= 8192:
+                    raise ValueError
+                payload = json.loads(self.rfile.read(size))
+                if not isinstance(payload, dict):
+                    raise ValueError
+                body = json.dumps(hub.configure(pid, payload)).encode()
+                kind = 'application/json'
+            except (TypeError, KeyError, ValueError, RecursionError, sqlite3.Error):
+                return self.send_error(400)
+        elif post:
+            if url.path != '/check' or self.headers.get('X-Doctor') != '1':
                 return self.send_error(403)
             if time.time() - monitor.snapshot.get('time', 0) >= 5 and not monitor.lock.locked():
                 monitor.trigger.set()
             body, kind = b'{}', 'application/json'
-        elif self.path == '/status':
+        elif url.path == '/series':
+            try:
+                points = hub.series(pid, params.get('host', [''])[0], int(params.get('days',['1'])[0]))
+                body, kind = json.dumps(points).encode(), 'application/json'
+            except (ValueError, KeyError):
+                return self.send_error(400)
+        elif url.path == '/status':
             view = dict(monitor.snapshot, busy=monitor.lock.locked() or monitor.trigger.is_set())
+            view['panels'] = names
             if monitor.registry.keys:
                 view['agents'] = monitor.registry.snapshot(int(time.time()))
                 view['serverTime'] = int(time.time())
             body = json.dumps(view).encode()
             kind = 'application/json'
-        elif self.path in ('/', '/app.js', '/style.css'):
+        elif self.path in ('/', '/app.js', '/controls.js', '/locale.js', '/style.css'):
             name = self.path[1:] or 'index.html'
             body = (ROOT / 'web' / name).read_bytes()
-            kind = {'/': 'text/html', '/app.js': 'text/javascript', '/style.css': 'text/css'}[self.path]
+            kind = {'/': 'text/html', '/app.js': 'text/javascript', '/controls.js':'text/javascript', '/locale.js':'text/javascript', '/style.css': 'text/css'}[self.path]
         else:
             return self.send_error(404)
         self.send_response(200)
@@ -225,8 +262,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     server = ThreadingHTTPServer((os.getenv('DOCTOR_BIND', '127.0.0.1'), 8787), Handler)
-    server.monitor = Monitor(config())
-    serve(server.monitor.registry, os.getenv('DOCTOR_BIND', '127.0.0.1'))
-    threading.Thread(target=server.monitor.run, daemon=True).start()
+    server.hub = Hub(config(), ROOT / 'data', Monitor)
+    serve(server.hub, os.getenv('DOCTOR_BIND', '127.0.0.1'))
+    server.hub.start()
     print('RemnaDoctor - http://127.0.0.1:8787', flush=True)
     server.serve_forever()

@@ -178,6 +178,8 @@ class Tracker:
         del self.events[200:]
         result['storage'] = self.save()
         result['resources'], self.cpu = resources(self.cpu, self.directory)
+        if messages and cfg.get('PANEL_LABEL'):
+            messages.insert(0, '[' + cfg['PANEL_LABEL'] + ']')
         status = deliver(cfg, messages)
         if status != 'ready' or self.telegram is None:
             self.telegram = status

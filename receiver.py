@@ -11,6 +11,7 @@ class Registry:
     def __init__(self, cfg):
         self.keys = {}
         self.samples = {}
+        self.joined = {}
         self.lock = threading.Lock()
         self.start = int(time.time())
         self.ttl = int(cfg.get('AGENT_TIMEOUT') or 120)
@@ -49,7 +50,7 @@ class Registry:
         with self.lock:
             for name in self.keys.values():
                 item = self.samples.get(name, {})
-                expired = now - item.get('seen', self.start) >= self.ttl
+                expired = now - item.get('seen', self.joined.get(name, self.start)) >= self.ttl
                 state = 'bad' if expired else 'ok' if item else 'wait'
                 result.append(dict(item, name=name, state=state))
         return result
@@ -67,7 +68,13 @@ class Intake(BaseHTTPRequestHandler):
         if self.path != '/v1/metrics':
             return self.send_error(404)
         reg = self.server.registry
-        name = reg.authenticate(self.headers.get('Authorization', ''))
+        auth = self.headers.get('Authorization', '')
+        if auth.startswith('Enroll ') and hasattr(reg, 'enroll'):
+            code = reg.enroll(auth[7:], self.headers.get('X-Agent-Digest', ''))
+            self.send_response(code)
+            self.end_headers()
+            return
+        name = reg.authenticate(auth)
         if not name:
             return self.send_error(401)
         if self.headers.get_content_type() != 'application/json':
@@ -88,7 +95,7 @@ class Intake(BaseHTTPRequestHandler):
 
 
 def serve(registry, bind):
-    if registry.keys:
+    if hasattr(registry, 'enroll') or registry.keys:
         server = ThreadingHTTPServer((bind, 8788), Intake)
         server.registry = registry
         threading.Thread(target=server.serve_forever, daemon=True).start()

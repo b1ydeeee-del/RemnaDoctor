@@ -7,6 +7,29 @@
 <span id="mode">Загрузка</span><button id="save" disabled>↓　Отчёт JSON</button>
 </div></header>
 <main class="wrap">
+<nav>
+<select id="panels" aria-label="Панель"></select>
+<button id="settings">Настройка</button>
+<button id="theme">Тёмная тема</button>
+<button id="lang">EN</button>
+</nav>
+<dialog id="setup">
+<div class="bar"><h2>Настройка</h2><button id="close" aria-label="Закрыть">×</button></div>
+<p class="muted">Ключ администратора хранится на сервере. Чтобы посмотреть его, выполните команду в каталоге проекта.</p>
+<code>docker compose exec doctor python hub.py</code><br><code>Python · python3 hub.py</code>
+<form id="config">
+<label>Ключ администратора<input id="secret" type="password" autocomplete="off" required></label>
+<label>Действие<select id="action"><option value="panel">Подключить панель</option><option value="invite">Получить код для агента</option><option value="revoke">Отозвать доступ агента</option><option value="remove">Удалить профиль и его метрики</option></select></label>
+<label id="labelName">Название<input id="nick" required maxlength="64"></label>
+<div id="credentials">
+<label>URL панели<input type="url" required id="url" placeholder="https://panel.example.org"></label>
+<label>Токен API<input type="password" id="token" autocomplete="off" required></label>
+<p class="muted">Токен сохраняется на сервере в локальной базе. Для каждой панели нужен свой профиль.</p>
+</div>
+<p id="target"></p><button id="apply">Применить</button>
+</form>
+<p id="feedback" role="status"></p><code id="paircode" hidden></code>
+</dialog>
 <div class="bar top"><div><h1>Диагностика</h1><div id="stamp" role="status">Получаем данные…</div></div><button id="run" disabled>↻　Проверить</button></div>
 <div id="alert" role="alert" hidden></div>
 <div id="content" hidden>
@@ -26,6 +49,13 @@
 <article><h2>Анализ логов</h2><div id="logs"></div></article>
 </aside>
 </div>
+<article id="load">
+<div class="bar"><h2>История нагрузки</h2>
+<div class="pickers"><select id="device" aria-label="Сервер"></select><select id="range" aria-label="Период"><option value="1">24 часа</option><option value="7">7 дней</option><option value="30">30 дней</option></select></div></div>
+<div id="legend"></div>
+<svg id="trend" viewBox="0 0 920 172" role="img" aria-label="Загрузка процессора, памяти и диска"></svg>
+<div class="bar muted"><span id="begin"></span><span id="finish"></span></div>
+<p id="note" class="muted"></p></article>
 <div class="grid extra">
 <article><div class="bar"><h2>Журнал событий</h2><select id="scope" aria-label="Фильтр событий"><option value="">Все события</option><option value="open">Открытые</option><option value="closed">Завершённые</option><option value="changes">Изменения</option></select></div>
 <div id="events"></div></article>
@@ -35,5 +65,5 @@
 </aside>
 </div>
 <article><h2>Что проверить</h2><div id="tips"></div></article>
-<footer>RemnaDoctor v0.3.0　·　Только чтение　·　Статусы нод по данным Remnawave</footer>
-</div></main><script src="/app.js"></script></html>
+<footer>RemnaDoctor v0.4.0　·　Только чтение　·　Статусы нод по данным Remnawave</footer>
+</div></main><script src="/locale.js"></script><script src="/controls.js"></script><script src="/app.js"></script></html>
