@@ -11,6 +11,7 @@ jobs:
       - run: node --check web/app.js
       - run: docker compose config -q
       - run: docker compose up --build -d
-      - run: curl --retry 8 --retry-connrefused --fail http://127.0.0.1:8787/status | grep '"demo": true'
+      - run: |
+          curl --retry 8 --retry-connrefused --fail http://127.0.0.1:8787/status | grep '"demo": true'
       - if: always()
         run: docker compose down
