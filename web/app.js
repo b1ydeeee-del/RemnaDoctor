@@ -70,7 +70,7 @@ function render(d){
  card('DNS панели',d.dns?'В норме':err==='dns'?'Ошибка':'—',d.dns?'Имя разрешено':'Нет результата',d.dns?'ok':err==='dns'?'bad':'off');
  card('Сертификат TLS',d.tls!=null?d.tls+' дн.':err==='tls'?'Ошибка':'—',d.tls!=null?'До истечения срока':'Нет результата',d.tls!=null?(d.tls<14?'wait':'ok'):err==='tls'?'bad':'off');
  card('Ноды в сети',d.nodes?count('ok')+' / '+active:'—',d.nodes?'Без связи: '+failed+' · Выкл.: '+count('off'):'Нет данных',failed?'bad':count('wait')?'wait':active?'ok':'off');
- table();chart(d.history);
+ table();chart(d.history);details(d);
  $('ms').textContent=d.ms==null?'—':d.ms+' мс';
  $('logs').replaceChildren();
  const hits=Object.entries(d.logs||{}).filter(([,v])=>v);
@@ -81,10 +81,13 @@ function render(d){
  }
  $('logs').append(el('p',d.logs===null?'Файл не подключён':d.logs===false?'Не удалось прочитать файл':hits.length?'Совпадения в последних 500 строках (до 256 КиБ)':'Совпадений нет'));
  const tips=[];
+ if(d.storage===false)tips.push('История не сохранена. Проверьте права на каталог data, свободное место и целостность файла.');
+ if(d.telegram==='failed')tips.push('Telegram не подтвердил доставку. Проверьте подключение, токен и доступ бота к чату.');
+ if(d.telegram==='config')tips.push('Для уведомлений нужны TG_BOT_TOKEN и TG_CHAT_ID.');
  if(err)tips.push(problems[err]);
  else if(d.api!==200)tips.push([401,403].includes(d.api)?'Проверьте токен API и разрешения на чтение нод.':d.api===429?'Увеличьте INTERVAL в .env.':'Проверьте адрес панели и маршрут /api/nodes. Перенаправления отключены.');
  if(d.tls!=null&&d.tls<14)tips.push('Сертификат скоро истечёт. Проверьте автоматическое продление.');
- for(const n of d.nodes||[])if(n.state==='bad')tips.push(n.name+' — панель потеряла связь. Проверьте состояние контейнера ноды и его журнал, затем доступность ноды из сети панели.');
+ for(const n of d.nodes||[])if(n.state==='bad')tips.push(n.name+(n.hint?' · '+n.hint:'')+' — панель потеряла связь. Проверьте состояние контейнера ноды и его журнал, затем доступность ноды из сети панели.');
  if(count('wait'))tips.push('Дождитесь следующей проверки. Если подключение затянулось, проверьте журнал панели.');
  if(d.logs===false)tips.push('Проверьте LOG_FILE, подключение тома и права чтения.');
  if(hits.length)tips.push('Сверьте время ошибок в журнале со временем сбоя. Совпадения могут относиться к прошлым событиям.');
@@ -111,9 +114,60 @@ async function refresh(run=false){
 $('run').onclick=()=>{$('run').disabled=true;refresh(true);};
 $('filter').onchange=table;
 $('save').onclick=()=>{
- const report={...data,nodes:data.nodes?.map((n,i)=>({...n,name:'node-'+(i+1)}))??null};
+ const {events,nodes,resources,telegram,...summary}=data;
+ const report={...summary,nodes:nodes?.map(({state,users,version},i)=>({state,users,version,name:'node-'+(i+1)}))??null};
  const a=el('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
  a.download='remnadoctor-'+data.time+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 refresh();setInterval(()=>refresh(),2000);
+
+function duration(s){
+ if(s<60)return s+' с';
+ if(s<3600)return Math.floor(s/60)+' мин';
+ if(s<86400)return Math.floor(s/3600)+' ч '+Math.floor(s%3600/60)+' мин';
+ return Math.floor(s/86400)+' дн. '+Math.floor(s%86400/3600)+' ч';
+}
+function journal(){
+ const dest=$('events'),scope=$('scope').value;
+ dest.replaceChildren();
+ const sorted=[...data.events].sort((a,b)=>(a.end!==null)-(b.end!==null)||(b.end??b.start)-(a.end??a.start));
+ for(const e of sorted){
+  const active=e.end===null,kind=e.change?'changes':active?'open':'closed';
+  if(scope&&scope!==kind)continue;
+  const item=el('div',null,'event'),top=el('div',null,'bar');
+  const stamp=t=>new Date(t*1000).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const badge=e.change?'Параметры':active?'Открыто':e.outcome;
+  top.append(el('b',e.name),el('span',badge,'tag '+(e.change?'off':active?'bad':e.outcome==='Связь восстановлена'?'ok':'off')));
+  let period=stamp(e.start);
+  if(!e.change)period+=(active?' → …':' → '+stamp(e.end))+' · '+duration(Math.max(0,(e.end??data.time)-e.start));
+  item.append(top,el('p',e.reason),el('small',period));
+  dest.append(item);
+ }
+ if(!dest.childElementCount)dest.append(el('p','Событий пока нет','muted'));
+}
+function details(d){
+ journal();
+ const traffic=$('traffic'),resources=$('resources');
+ traffic.replaceChildren();resources.replaceChildren();
+ for(const n of d.nodes||[]){
+  const t=n.traffic;
+  if(!t)continue;
+  const pct=Math.min(100,t.used/t.limit*100),bar=el('progress');
+  bar.max=100;bar.value=pct;bar.setAttribute('aria-label',n.name);
+  const title=el('div',null,'bar');
+  title.append(el('b',n.name),el('b',Math.floor(pct)+'%',pct>=85?'bad':'ok'));
+  const gb=v=>(v/1e9).toLocaleString('ru-RU',{maximumFractionDigits:2});
+  const eta=t.eta===0?'Лимит исчерпан':t.eta==null?'Для прогноза нужен час наблюдений и рост расхода':'До лимита ≈ '+duration(t.eta)+' при темпе за '+duration(t.window);
+  traffic.append(title,bar,el('small',gb(t.used)+' из '+gb(t.limit)+' ГБ'),el('p',eta));
+ }
+ if(!traffic.childElementCount)traffic.append(el('p',d.nodes?'Нет нод с учётом трафика и лимитом':'Нет данных от панели'));
+ for(const [k,name] of Object.entries({cpu:'CPU',ram:'ОЗУ',disk:'Диск'})){
+  const v=d.resources[k],row=el('div',null,'bar');
+  row.append(el('span',name),el('b',v==null?'—':v+'%',v>=90?'bad':''));
+  resources.append(row);
+ }
+ const tg={off:'выключен',config:'не настроен',ready:'настроен',failed:'ошибка доставки',sent:'доставлено'};
+ resources.append(el('p','Telegram · '+tg[d.telegram]));
+}
+$('scope').onchange=journal;

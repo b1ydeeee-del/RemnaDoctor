@@ -7,9 +7,14 @@ services:
       PANEL_TOKEN: "${PANEL_TOKEN:-}"
       INTERVAL: "${INTERVAL:-60}"
       LOG_FILE: "${LOG_FILE:-}"
-    # volumes:
+      TG_BOT_TOKEN: "${TG_BOT_TOKEN:-}"
+      TG_CHAT_ID: "${TG_CHAT_ID:-}"
+    volumes:
+      - history:/app/data
     #   - /absolute/path/panel.log:/logs/panel.log:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
+volumes:
+  history:

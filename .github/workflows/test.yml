@@ -11,6 +11,8 @@ jobs:
       - run: node --check web/app.js
       - run: docker compose config -q
       - run: docker compose up --build -d
+      - name: Check writable history volume as service user
+        run: docker compose exec -T doctor python -c "from tracking import Tracker; assert Tracker({}, '/app/data').save()"
       - run: |
           for attempt in {1..30}; do
             if curl -fsS --max-time 2 http://127.0.0.1:8787/status | grep -q '"demo": true'; then

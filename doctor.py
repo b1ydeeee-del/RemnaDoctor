@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from tracking import Tracker, demo_details, metadata
+
 ROOT = Path(__file__).resolve().parent
 RULES = {
     'timeout': r'timed? ?out|deadline exceeded|ETIMEDOUT',
@@ -65,9 +67,15 @@ def nodes(data):
             raise ValueError
         state = 'off' if disabled else 'wait' if pending else 'ok' if connected else 'bad'
         users = n.get('usersOnline')
-        result.append(dict(name=n['name'][:100], state=state,
+        hints = dict(timeout='Тайм-аут', refused='Отказ в соединении', dns='Ошибка DNS',
+                     tls='Ошибка TLS', auth='Ошибка доступа', memory='Нехватка памяти')
+        msg = str(n.get('lastStatusMessage') or '')[:2048]
+        hint = next((hints[k] for k, rule in RULES.items() if re.search(rule, msg, re.I)), None)
+        result.append(dict(_meta=metadata(n), hint=hint if state == 'bad' else None, name=n['name'][:100], state=state,
                            users=users if state == 'ok' and type(users) is int else None,
                            version=str(n.get('nodeVersion') or '—')[:32]))
+    if len({item['_meta'][0] for item in result}) != len(result):
+        raise ValueError
     return result
 
 
@@ -142,10 +150,15 @@ class Monitor:
         self.lock = threading.Lock()
         self.snapshot = {}
         self.trigger = threading.Event()
+        self.tracker = Tracker(cfg, ROOT / 'data') if cfg.get('PANEL_URL') or cfg.get('PANEL_TOKEN') else None
 
     def check(self):
         result = inspect(self.cfg)
         now = int(time.time())
+        if result['demo']:
+            demo_details(result, now)
+        else:
+            self.tracker.apply(result, self.cfg, now)
         if result['demo'] and not self.history:
             self.history.extend([now - i*self.period, v] for i, v in
                                 zip(range(59, 0, -1), ([75, 82, 71, 94, 88, 104, 79, 83]*8)[:59]))
